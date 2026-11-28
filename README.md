@@ -10,13 +10,25 @@ Run 1200 m from the farmyard gate to the forest edge while the farmer chases
 you:
 
 - **Farmyard (0–400 m)** — jump fences, dodge hay bales and pumpkins.
+  Mud puddles bog you down (no life lost, but you crawl).
 - **The Barn (400–800 m)** — crates, barrels and pitchforks.
 - **The Kitchen (800–1200 m)** — dodge the glowing oven and time the
   swinging carving knife.
 
 The farmer never stops. Every stumble lets him close the gap — if he reaches
-you, you're caught. Grab corn for points (golden corn is worth triple).
+you, you're caught. When he gets close he waves his pitchfork at you.
+Grab corn for points (golden corn is worth triple) — pickups chained within
+2.5 s build a **combo** worth bonus points, and a rare all-golden row is a
+**Golden Streak**. Milestone banners cheer you on every 300 m.
 Hide in a haystack with **↓** and he stops to search, then loses your trail.
+
+## Feel
+
+The sky is a real gradient with a sun, drifting clouds and birds, and the
+light shifts per stage: farmyard morning, barn dusk, kitchen warmth. Juice
+everywhere: feather bursts on hits, gold sparkles on pickups, dust puffs
+under the turkey's feet, squash-and-stretch jumps, trauma-based screen
+shake, and leaf confetti at milestones and the escape.
 
 ## Controls
 

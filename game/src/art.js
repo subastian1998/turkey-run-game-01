@@ -112,12 +112,14 @@ export function makeFarmer() {
   }
   fork.position.set(0.72, 1.35, -0.15);
   fork.rotation.z = -0.35;
+  fork.name = 'fork';
   farmer.add(fork);
   farmer.userData = {
     legs: farmer.getObjectByName('legs'),
     head: farmer.getObjectByName('head'),
     armL: farmer.getObjectByName('armL'),
     armR: farmer.getObjectByName('armR'),
+    fork: farmer.getObjectByName('fork'),
   };
   return farmer;
 }
@@ -245,6 +247,10 @@ export function makeTable() {
   for (const [x, z] of [[-0.85, -0.45], [0.85, -0.45], [-0.85, 0.45], [0.85, 0.45]]) {
     g.add(mesh(new THREE.BoxGeometry(0.12, 0.85, 0.12), 0x6b4423, x, 0.42, z));
   }
+  // A dinner table is set, not bare: a white plate with a pumpkin pie.
+  g.add(mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 12), 0xffffff, -0.4, 0.94, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.09, 12), PALETTE.pumpkin, -0.4, 0.99, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.22, 8), 0xdddddd, 0.55, 1.02, -0.2));
   g.userData.kind = 'table';
   return g;
 }
@@ -400,6 +406,109 @@ export function makeForestGate() {
   return g;
 }
 
+/** A puffy white cloud: 4-5 soft spheres. Unlit white (MeshBasic) so the
+    clouds stay bright against the sky instead of turning muddy brown in
+    the warm light — Lambert shading made their undersides read as dirt. */
+export function makeCloud() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshBasicMaterial({ color: PALETTE.cloudWhite, transparent: true, opacity: 0.96, fog: false });
+  const puffs = [[0, 0, 0, 1.1], [1.2, -0.15, 0.2, 0.8], [-1.1, -0.1, -0.1, 0.85], [0.4, 0.45, -0.2, 0.7], [-0.5, 0.4, 0.15, 0.65]];
+  for (const [x, y, z, r] of puffs) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), white);
+    puff.position.set(x, y, z);
+    puff.castShadow = false;
+    g.add(puff);
+  }
+  g.userData.kind = 'cloud';
+  return g;
+}
+
+/** A distant bird: two thin dark wings in a V. Flaps via userData wings. */
+export function makeBird() {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshBasicMaterial({ color: 0x2b2b2b });
+  const wingGeo = new THREE.BoxGeometry(0.55, 0.03, 0.14);
+  const wingL = new THREE.Mesh(wingGeo, dark);
+  wingL.position.set(-0.28, 0, 0);
+  wingL.rotation.z = 0.5;
+  const wingR = new THREE.Mesh(wingGeo, dark);
+  wingR.position.set(0.28, 0, 0);
+  wingR.rotation.z = -0.5;
+  g.add(wingL);
+  g.add(wingR);
+  g.userData.kind = 'bird';
+  g.userData.wingL = wingL;
+  g.userData.wingR = wingR;
+  return g;
+}
+
+/** A mud puddle: a flat brown disc with darker blobs. It slows the turkey
+    (no life lost) — a soft hazard that reads instantly as mud. */
+export function makeMud() {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 14),
+    new THREE.MeshLambertMaterial({ color: PALETTE.mud }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.03;
+  disc.receiveShadow = true;
+  g.add(disc);
+  for (const [x, z, r] of [[0.4, 0.3, 0.45], [-0.45, -0.25, 0.38], [0.1, -0.55, 0.3]]) {
+    const blob = new THREE.Mesh(
+      new THREE.CircleGeometry(r, 10),
+      new THREE.MeshLambertMaterial({ color: PALETTE.mudDark }),
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(x, 0.04, z);
+    g.add(blob);
+  }
+  g.userData.kind = 'mud';
+  return g;
+}
+
+/** A pan hanging from a hook: dark metal pan + wooden handle, sways gently. */
+export function makeHangingPan() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 4), 0x8a5a2b, 0, 2.95, 0));
+  const pan = mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.14, 12), PALETTE.panMetal, 0, 2.45, 0);
+  g.add(pan);
+  const handle = mesh(new THREE.BoxGeometry(0.09, 0.5, 0.06), 0x8a5a2b, 0.48, 2.5, 0);
+  handle.rotation.z = -0.5;
+  g.add(handle);
+  g.userData.kind = 'pan';
+  return g;
+}
+
+/** A woven rug: flat red plane with a gold border, laid on the kitchen floor. */
+export function makeRug() {
+  const g = new THREE.Group();
+  const rug = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 2.4),
+    new THREE.MeshLambertMaterial({ color: PALETTE.rugRed }),
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.y = 0.03;
+  rug.receiveShadow = true;
+  g.add(rug);
+  const border = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.0, 1.8),
+    new THREE.MeshLambertMaterial({ color: PALETTE.rugGold }),
+  );
+  border.rotation.x = -Math.PI / 2;
+  border.position.y = 0.04;
+  g.add(border);
+  const inner = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 1.4),
+    new THREE.MeshLambertMaterial({ color: PALETTE.rugRed }),
+  );
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.y = 0.05;
+  g.add(inner);
+  g.userData.kind = 'rug';
+  return g;
+}
+
 /** A long ground slab; world.js recycles three of them under the turkey. */
 export function makeGroundSlab(kind) {
   const color = kind === 'kitchen' ? PALETTE.groundTile : kind === 'barn' ? PALETTE.groundDirt : PALETTE.groundGrass;
@@ -409,12 +518,37 @@ export function makeGroundSlab(kind) {
   );
   slab.rotation.x = -Math.PI / 2;
   slab.receiveShadow = true;
-  // A dirt path down the middle of the farmyard and barn. The child plane
-  // shares the slab's rotation, so it needs no rotation of its own — only a
-  // small lift along the slab's local Z (world Y) to avoid z-fighting.
+  if (kind === 'kitchen') {
+    // A real tiled floor: warm cream / terracotta checker, drawn once on a
+    // canvas so the kitchen reads as a busy room instead of a brown void.
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const tile = 32;
+    for (let y = 0; y < 8; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#e8c898' : '#c98d5f';
+        ctx.fillRect(x * tile, y * tile, tile, tile);
+        ctx.strokeStyle = 'rgba(90, 50, 20, 0.35)';
+        ctx.strokeRect(x * tile + 0.5, y * tile + 0.5, tile - 1, tile - 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 5);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    slab.material = new THREE.MeshLambertMaterial({ map: tex });
+  }
+  // A dirt path down the middle of the farmyard and barn. Narrow enough
+  // that the grass frames it — a wide path turns the near foreground into
+  // a flat brown strip in the title shot. The child plane shares the
+  // slab's rotation, so it needs no rotation of its own — only a small
+  // lift along the slab's local Z (world Y) to avoid z-fighting.
   if (kind !== 'kitchen') {
     const path = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.6, 40),
+      new THREE.PlaneGeometry(6.0, 40),
       new THREE.MeshLambertMaterial({ color: PALETTE.groundDirt }),
     );
     path.position.set(0, 0, 0.02);

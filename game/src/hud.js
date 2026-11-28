@@ -15,6 +15,7 @@ export function createHud() {
     farmerGap: $('hud-farmer-gap'),
     farmerBar: $('hud-farmer-bar'),
     banner: $('hud-banner'),
+    combo: $('hud-combo'),
     flash: $('hud-flash'),
     title: $('screen-title'),
     titleBest: $('title-best'),
@@ -81,6 +82,18 @@ export function createHud() {
     },
     setStage(name) {
       els.stage.textContent = name;
+    },
+    /** Combo chain badge: shows from x2 up, pops on each pickup. */
+    setCombo(combo) {
+      if (combo >= 2) {
+        els.combo.textContent = `🔥 COMBO x${combo}`;
+        show(els.combo);
+        els.combo.classList.remove('pop');
+        void els.combo.offsetWidth; // restart the CSS pop animation
+        els.combo.classList.add('pop');
+      } else {
+        hide(els.combo);
+      }
     },
     setDistance(distance, goal) {
       const pct = Math.max(0, Math.min(100, (distance / goal) * 100));

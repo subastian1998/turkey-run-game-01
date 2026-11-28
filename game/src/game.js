@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import {
   STEP, LANES, STAGES, ESCAPE_DISTANCE, LIVES, JUMP_VELOCITY, GRAVITY,
   STUMBLE_SECONDS, INVULNERABLE_SECONDS, HIDE_SECONDS, FARMER_MAX_GAP,
-  FARMER_SPOTTED_GAP, PALETTE, BEST_KEY,
+  FARMER_SPOTTED_GAP, PALETTE, BEST_KEY, SKIES, MILESTONES, MILESTONE_TEXT,
 } from './config.js';
 import { createRandom } from './random.js';
 import { createAudio } from './audio.js';
+import { createFx } from './fx.js';
 import { createInput, ACTION_CONFIRM, ACTION_JUMP, ACTION_HIDE, ACTION_PAUSE, ACTION_MUTE, ACTION_RESTART } from './input.js';
 import { makeTurkey } from './art.js';
 import { createWorld } from './world.js';
@@ -51,6 +52,7 @@ export function createGame(canvas) {
   scene.add(sun);
 
   const audio = createAudio();
+  const fx = createFx(scene);
   const hud = createHud();
   const input = createInput(canvas);
 
@@ -71,8 +73,29 @@ export function createGame(canvas) {
   let best = readBest();
   let lives = LIVES;
   let escaped = false;
-  let shake = 0;
+  // Game-feel state (game-feel skill): trauma-based shake, squash & stretch,
+  // mud slow, running dust, milestone chain. None of it touches the sim.
+  let trauma = 0;
+  let shakeT = 0;
+  let slowTimer = 0;
+  let dustTimer = 0;
+  let landSquash = 0;
+  let nextMilestone = 0;
+  let wasJumping = false;
   let endShown = false;
+
+  /** Stage mood: sky gradient, fog and lights shift per stage — morning,
+      dusk, kitchen warmth — so each stage feels like a different place. */
+  function applyStageMood(index) {
+    const mood = SKIES[index];
+    world.setSky(index);
+    hemi.color.setHex(mood.hemiSky);
+    hemi.groundColor.setHex(mood.hemiGround);
+    hemi.intensity = mood.hemi;
+    sun.color.set(mood.sun);
+    sun.intensity = mood.sunI;
+    sun.position.set(mood.sunPos[0], mood.sunPos[1], mood.sunPos[2]);
+  }
 
   function readBest() {
     try {
@@ -117,9 +140,16 @@ export function createGame(canvas) {
     turkey.laneCooldown = 0;
     lives = LIVES;
     escaped = false;
-    shake = 0;
+    trauma = 0;
+    slowTimer = 0;
+    dustTimer = 0;
+    landSquash = 0;
+    nextMilestone = 0;
+    wasJumping = false;
     endShown = false;
+    applyStageMood(0);
     hud.setLives(lives);
+    hud.setCombo(0);
     hud.setScore(0, best);
     hud.setDistance(0, ESCAPE_DISTANCE);
     hud.setFarmerGap(farmer.gap, FARMER_MAX_GAP);
@@ -144,8 +174,10 @@ export function createGame(canvas) {
       best = score;
       saveBest(best);
     }
-    if (wasEscaped) audio.win();
-    else audio.caught();
+    if (wasEscaped) {
+      audio.win();
+      fx.leaves(turkey.x, turkey.y, turkey.z, 30);
+    } else audio.caught();
     hud.showEnd({
       escaped: wasEscaped,
       score,
@@ -198,11 +230,18 @@ export function createGame(canvas) {
         turkey.jumping = false;
       }
     }
+    // Landing: squash + dust puff (game-feel: squash & stretch).
+    if (wasJumping && !turkey.jumping) {
+      landSquash = 0.14;
+      fx.dust(turkey.x, 0, turkey.z, 6);
+      audio.land();
+    }
+    wasJumping = turkey.jumping;
 
     // Timers.
     if (turkey.stumble > 0) turkey.stumble -= dt;
     if (turkey.invulnerable > 0) turkey.invulnerable -= dt;
-    if (shake > 0) shake -= dt;
+    if (slowTimer > 0) slowTimer -= dt;
 
     // Hiding freezes the world while the farmer searches.
     if (turkey.hidden) {
@@ -213,16 +252,51 @@ export function createGame(canvas) {
       }
     }
 
-    const speedScale = turkey.stumble > 0 ? 0.5 : 1;
-    let events = { hitKind: null, corn: false, goldCorn: false, stageChanged: -1, escaped: false };
+    const speedScale = turkey.stumble > 0 ? 0.5 : slowTimer > 0 ? 0.55 : 1;
+    let events = { hitKind: null, corn: false, goldCorn: false, stageChanged: -1, escaped: false, slow: false, combo: 0, goldenStreak: false };
     if (!turkey.hidden) {
       events = world.step(dt * speedScale, turkey);
     }
     const farmerResult = farmer.update(dt, turkey, world.state.stageIndex, turkey.hidden);
 
-    // Corn.
-    if (events.corn) audio.corn();
-    if (events.goldCorn) audio.goldCorn();
+    // Running dust: a small puff at the feet every few steps.
+    if (!turkey.jumping && !turkey.hidden) {
+      dustTimer += dt;
+      if (dustTimer > 0.3) {
+        dustTimer = 0;
+        fx.dust(turkey.x, 0, turkey.z + 0.4, 2);
+      }
+    }
+
+    // Corn: sparkle burst + combo chain on the HUD.
+    if (events.corn) {
+      audio.corn();
+      fx.cornSparkle(turkey.x, turkey.y, turkey.z, false);
+      hud.setCombo(events.combo);
+    }
+    if (events.goldCorn) {
+      audio.goldCorn();
+      fx.cornSparkle(turkey.x, turkey.y, turkey.z, true);
+      hud.setCombo(events.combo);
+    }
+    if (events.goldenStreak) {
+      hud.banner('🌽 GOLDEN STREAK! Grab them all!', 1800);
+      audio.goldCorn();
+    }
+    // Mud: bogged down for a second, brown splat, squelch.
+    if (events.slow) {
+      slowTimer = 1.0;
+      audio.squelch();
+      fx.mudSplat(turkey.x, turkey.y, turkey.z);
+    }
+
+    // Distance milestones: a banner + leaf confetti every 300 m.
+    if (nextMilestone < MILESTONES.length && world.state.distance >= MILESTONES[nextMilestone]) {
+      hud.banner(MILESTONE_TEXT[MILESTONES[nextMilestone]], 1800);
+      audio.stage();
+      fx.leaves(turkey.x, turkey.y, turkey.z, 18);
+      nextMilestone += 1;
+    }
 
     // Stage changes.
     if (events.stageChanged >= 0) {
@@ -230,10 +304,7 @@ export function createGame(canvas) {
       hud.setStage(stage.label);
       hud.banner(`${stage.label.toUpperCase()} — it gets harder now!`, 1800);
       audio.stage();
-      if (events.stageChanged === 2) {
-        scene.background.setHex(PALETTE.skyKitchen);
-        scene.fog.color.setHex(0xf7d9a8);
-      }
+      applyStageMood(events.stageChanged);
     }
 
     // Hits.
@@ -241,7 +312,8 @@ export function createGame(canvas) {
       lives -= 1;
       turkey.stumble = STUMBLE_SECONDS;
       turkey.invulnerable = INVULNERABLE_SECONDS;
-      shake = 0.45;
+      trauma = Math.min(1, trauma + 0.7);
+      fx.feathers(turkey.x, turkey.y, turkey.z);
       hud.flash();
       audio.hit();
       const caughtByFarmer = farmer.stumble(world.state.stageIndex === 2);
@@ -261,6 +333,7 @@ export function createGame(canvas) {
     if (farmerResult.spotted) {
       hud.banner('SPOTTED! He is right behind you!', 1300);
       audio.spotted();
+      trauma = Math.min(1, trauma + 0.25);
     }
 
     // Escape!
@@ -309,17 +382,36 @@ export function createGame(canvas) {
     }
   }
 
-  function render() {
+  function render(dt = 0.016) {
+    // Trauma-based shake (game-feel): shake = trauma^2, summed sines so it
+    // never buzzes like static, decaying in real time.
+    if (trauma > 0) trauma = Math.max(0, trauma - dt * 1.4);
+    shakeT += dt;
+    const shakeAmp = trauma * trauma;
+    fx.update(dt);
+    if (landSquash > 0) landSquash -= dt;
+
     // Turkey pose: run cycle, jump tuck, hide crouch, stumble wobble.
     turkey.runPhase += 0.16;
     const t = turkey;
     turkeyMesh.position.set(t.x, t.y + (t.hidden ? 0 : Math.abs(Math.sin(t.runPhase)) * 0.06), t.z);
     turkeyMesh.rotation.y = 0;
+    // Squash & stretch (game-feel): stretch rising, squash falling and on
+    // landing, springing back to exactly 1 — never drifting off rest.
+    let sx = 1;
+    let sy = 1;
+    if (t.jumping) {
+      if (t.vy > 0) { sx = 0.88; sy = 1.18; }
+      else { sx = 1.08; sy = 0.94; }
+    } else if (landSquash > 0) {
+      sx = 1.18;
+      sy = 0.8;
+    }
     if (t.hidden) {
       turkeyMesh.scale.set(1, 0.55, 1);
       turkeyMesh.position.y = 0;
     } else {
-      turkeyMesh.scale.set(1, 1, 1);
+      turkeyMesh.scale.set(sx, sy, sx);
     }
     if (t.jumping) {
       turkeyMesh.rotation.x = -0.25;
@@ -336,9 +428,10 @@ export function createGame(canvas) {
       turkeyMesh.visible = true;
     }
     // Farmer's hat bobs as he runs (farmer.js handles the rest).
-    // Chase camera, with a shake on hits.
-    const shakeX = shake > 0 ? (Math.random() - 0.5) * shake * 0.9 : 0;
-    const shakeY = shake > 0 ? (Math.random() - 0.5) * shake * 0.6 : 0;
+    // Chase camera, with trauma shake on hits.
+    const shakeX = shakeAmp > 0
+      ? (Math.sin(shakeT * 31) * 0.45 + Math.sin(shakeT * 17) * 0.25) * shakeAmp : 0;
+    const shakeY = shakeAmp > 0 ? Math.sin(shakeT * 23) * shakeAmp * 0.3 : 0;
     camera.position.set(t.x * 0.45 + shakeX, 4.2 + shakeY, 10.5);
     camera.lookAt(t.x * 0.6, 1.2, -10);
     renderer.render(scene, camera);
@@ -446,6 +539,7 @@ export function createGame(canvas) {
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    const realDt = Math.min((now - last) / 1000, 0.1);
     accumulator += Math.min((now - last) / 1000, 0.25);
     last = now;
     handleActions();
@@ -458,7 +552,7 @@ export function createGame(canvas) {
         break;
       }
     }
-    render();
+    render(realDt);
   }
 
   return { game, frame };

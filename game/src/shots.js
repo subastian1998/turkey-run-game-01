@@ -27,7 +27,10 @@ export function stageShot(name, game) {
     // A full autumn farm behind the title: trees, bushes, corn rows and
     // fences, so the backdrop is leafy green/orange, never flat brown.
     plantTitleBackdrop(game.world);
-    // The farmer lurks just behind the turkey, close enough to see whole.
+    // The turkey stands in the left lane so it shows beside (not behind)
+    // the controls panel; the farmer lurks just to its right.
+    game.turkey.lane = 0;
+    game.turkey.x = LANES[0];
     game.farmer.gap = 5.5;
     game.farmer.update(0, game.turkey, 0, false);
     game.render();
@@ -79,10 +82,13 @@ export function stageShot(name, game) {
         }
       }
       // Place the set pieces by reusing the same art factories the world uses.
-      world.addObstacle(placeObstacle('oven', ovenLane, -18));
-      world.addObstacle(placeObstacle('knife', knifeLane, -19));
-      // Kitchen dressing (off the lanes, never blocking play): a window
-      // with trees outside, hanging herbs and a potted plant.
+      // Close enough to read big in the frame (oven -15, knife -16), in
+      // lanes the turkey is not standing in.
+      world.addObstacle(placeObstacle('oven', ovenLane, -15));
+      world.addObstacle(placeObstacle('knife', knifeLane, -16));
+      // Kitchen dressing (off the lanes, never blocking play): windows
+      // with trees outside, hanging herbs and pans, a rug on the tiled
+      // floor and a set dinner table — a busy kitchen, not an empty room.
       const win = makeKitchenWindow();
       win.position.set(-8.5, 0, -24);
       world.addScenery(win);
@@ -94,10 +100,24 @@ export function stageShot(name, game) {
         herb.position.set(x, 0, z);
         world.addScenery(herb);
       }
+      for (const [x, z] of [[-6.5, -16], [6.5, -26], [-6.5, -38]]) {
+        const pan = makeHangingPan();
+        pan.position.set(x, 0, z);
+        world.addScenery(pan);
+      }
+      const rug = makeRug();
+      rug.position.set(0, 0, -14);
+      world.addScenery(rug);
+      const dinnerTable = makeTable();
+      dinnerTable.position.set(-5.5, 0, -20);
+      dinnerTable.rotation.y = 0.4;
+      world.addScenery(dinnerTable);
       const plantPot = makeBush();
       plantPot.position.set(7, 0, -18);
       world.addScenery(plantPot);
-      game.farmer.gap = 3.6;
+      // The farmer hangs back a little (gap 4.6, not 3.6) so he reads as a
+      // chaser behind the turkey instead of blocking it in the frame.
+      game.farmer.gap = 4.6;
       game.farmer.update(0, game.turkey, game.world.state.stageIndex, false);
       game.hud.hideScreens();
       game.hud.showPlay();
@@ -149,6 +169,7 @@ export function stageShot(name, game) {
 import {
   makeOven, makeKnife, makeTree, makeBush, makeCornRow, makePumpkin,
   makeKitchenWindow, makeHerbBundle, makeForestGate, makeFence,
+  makeHangingPan, makeRug, makeTable,
 } from './art.js';
 import { LANES } from './config.js';
 
@@ -190,6 +211,14 @@ function plantTitleBackdrop(world) {
   }
   plant(world, makePumpkin, -5.6, -20, 0.8);
   plant(world, makePumpkin, 5.8, -28, 1.9);
+  // Near foreground: bushes and pumpkins at the frame's bottom corners so
+  // the ground right in front of the camera reads as a garden, not a
+  // flat tan strip. Off the lanes, so the turkey stays visible.
+  plant(world, makeBush, -5.6, 2, 0.4);
+  plant(world, makeBush, 5.8, 4, 2.2);
+  plant(world, makeBush, -6.4, 7, 1.1);
+  plant(world, makePumpkin, -4.9, 5, 0.9);
+  plant(world, makePumpkin, 5.2, 8, 2.0);
 }
 
 /** A forest-edge backdrop for the end screens: grass, the forest gate,

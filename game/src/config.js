@@ -72,6 +72,12 @@ export const PALETTE = {
   leafOrange: 0xe76f51,
   leafGold: 0xf4a261,
   leafRed: 0xbc4749,
+  mud: 0x6b4a2f,
+  mudDark: 0x4a3220,
+  rugRed: 0xa4243b,
+  rugGold: 0xe9c46a,
+  panMetal: 0x3a3a3a,
+  cloudWhite: 0xffffff,
   treeTrunk: 0x6b4423,
   treeGreen: 0x588157,
   barnRed: 0xa4243b,
@@ -79,3 +85,21 @@ export const PALETTE = {
 };
 
 export const BEST_KEY = 'turkey-run-best';
+
+export const MILESTONES = [300, 600, 900];
+export const MILESTONE_TEXT = {
+  300: '300 m — through the farmyard!',
+  600: '600 m — past the barn!',
+  900: '900 m — the kitchen is behind you! Almost free!',
+};
+export const COMBO_WINDOW = 2.5; // seconds between corn pickups to keep a combo
+export const COMBO_BONUS_PER = 5; // extra points per pickup beyond the first in a combo
+
+// Sky moods per stage: a real gradient sky (top -> horizon), fog and light
+// that change as the run goes farmyard morning -> barn dusk -> kitchen
+// warmth. The flat tan sky is gone: clouds, sun and birds ride on top.
+export const SKIES = [
+  { top: '#6db9f2', horizon: '#ffd9a0', fog: 0xf2c184, sun: '#fff2d0', hemiSky: 0xffe0b3, hemiGround: 0x8a6b3f, hemi: 0.95, sunI: 1.7, sunPos: [8, 14, 6] },
+  { top: '#e07856', horizon: '#ffb347', fog: 0xe89b6a, sun: '#ffdf9e', hemiSky: 0xffb37a, hemiGround: 0x6b4a2f, hemi: 0.8, sunI: 1.4, sunPos: [-10, 9, 4] },
+  { top: '#ffb347', horizon: '#ffe8c8', fog: 0xf7d9a8, sun: '#ffe9b0', hemiSky: 0xffd9a0, hemiGround: 0x8a6b3f, hemi: 0.85, sunI: 1.2, sunPos: [6, 12, 6] },
+];

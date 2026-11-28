@@ -89,6 +89,12 @@ export function createFarmer(scene) {
       group.rotation.y = 0;
       group.userData.legs.rotation.x = Math.sin(runPhase) * 0.45;
       group.userData.armR.rotation.x = -0.4 + Math.sin(runPhase) * 0.5;
+      // Taunt: when he is close he waves the pitchfork at the turkey.
+      if (group.userData.fork) {
+        group.userData.fork.rotation.z = gap < 5
+          ? -0.35 + Math.sin(runPhase * 2.2) * 0.55
+          : -0.35;
+      }
       if (mode === FARMER_SEARCH) group.userData.legs.rotation.x = 0;
 
       // "SPOTTED!" is announced once per approach, when he gets close.

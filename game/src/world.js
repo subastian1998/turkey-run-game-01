@@ -4,12 +4,13 @@
 // the same farm. Every spawn row leaves at least one lane open.
 import * as THREE from 'three';
 import {
-  ESCAPE_DISTANCE, LANES, STAGES, PALETTE,
+  ESCAPE_DISTANCE, LANES, STAGES, PALETTE, SKIES, COMBO_WINDOW, COMBO_BONUS_PER,
 } from './config.js';
 import {
   makeFence, makeHayBale, makePumpkin, makeCrate, makeBarrel, makePitchforkTrap,
   makeOven, makeKnife, makePot, makeTable, makeCorn, makeTree, makeBarn, makeGroundSlab,
-  makeBush, makeCornRow, makeHerbBundle,
+  makeBush, makeCornRow, makeHerbBundle, makeCloud, makeBird, makeMud,
+  makeHangingPan, makeRug,
 } from './art.js';
 
 const SPAWN_Z = -70;
@@ -18,8 +19,8 @@ const TURKEY_HALF = 0.55;
 const OBSTACLE_HALF = 0.85;
 
 const STAGE_OBSTACLES = {
-  FARMYARD: ['fence', 'hay', 'pumpkin'],
-  BARN: ['crate', 'barrel', 'pitchfork', 'hay'],
+  FARMYARD: ['fence', 'hay', 'pumpkin', 'mud'],
+  BARN: ['crate', 'barrel', 'pitchfork', 'hay', 'mud'],
   KITCHEN: ['oven', 'knife', 'pot', 'table'],
 };
 
@@ -31,6 +32,7 @@ function obstacleHeight(kind) {
     case 'crate': return 1.1;
     case 'barrel': return 1.1;
     case 'pitchfork': return 1.4;
+    case 'mud': return 0.15;
     case 'oven': return 2.0;
     case 'knife': return 2.6;
     case 'pot': return 0.7;
@@ -52,6 +54,7 @@ function buildObstacle(kind, lane, z) {
     case 'knife': group = makeKnife(); break;
     case 'pot': group = makePot(); break;
     case 'table': group = makeTable(); break;
+    case 'mud': group = makeMud(); break;
     default: group = makeFence();
   }
   group.position.set(LANES[lane], 0, z);
@@ -76,12 +79,76 @@ export function createWorld(scene, random) {
     spawnedRows: 0,
     nextSpawnAt: 25,
     nextCornAt: 12,
+    combo: 0,
+    comboTimer: 0,
+    comboBonus: 0,
+    goldenStreak: false,
   };
 
   const obstacles = [];
   const corns = [];
   const scenery = [];
   const leaves = [];
+
+  // --- Sky: a real gradient sky, a sun, drifting clouds and birds.
+  // The old flat tan background is gone — the top of the frame is now a
+  // morning sky (stage 0), a dusk sky (stage 1) or warm kitchen light.
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 16;
+  skyCanvas.height = 512;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = skyTex;
+  let skyStage = -1;
+  const SUN_DISC_POS = [[20, 26], [-24, 13], [16, 24]];
+  const sunGroup = new THREE.Group();
+  const sunDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(3.2, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfff2d0, fog: false }),
+  );
+  const sunHalo = new THREE.Mesh(
+    new THREE.CircleGeometry(5.6, 20),
+    new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.35, fog: false }),
+  );
+  sunHalo.position.z = -0.5;
+  sunGroup.add(sunHalo, sunDisc);
+  sunGroup.position.set(20, 26, -75);
+  scene.add(sunGroup);
+  const clouds = [];
+  for (let i = 0; i < 9; i += 1) {
+    const c = makeCloud();
+    // High and far so clouds frame the sky, never loom over the HUD.
+    c.position.set(-35 + random.next() * 70, 17 + random.next() * 10, -70 + random.next() * 55);
+    c.scale.setScalar(1.5 + random.next() * 1.6);
+    scene.add(c);
+    clouds.push(c);
+  }
+  const birds = [];
+  for (let i = 0; i < 3; i += 1) {
+    const b = makeBird();
+    b.position.set(-30 + random.next() * 50, 12 + random.next() * 6, -45 + random.next() * 25);
+    b.userData.speed = 2.5 + random.next() * 1.5;
+    b.userData.phase = random.next() * Math.PI * 2;
+    scene.add(b);
+    birds.push(b);
+  }
+  function setSkyStage(index) {
+    if (index === skyStage) return;
+    skyStage = index;
+    const mood = SKIES[index];
+    const grad = skyCtx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, mood.top);
+    grad.addColorStop(0.55, mood.horizon);
+    grad.addColorStop(1, mood.horizon);
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 16, 512);
+    skyTex.needsUpdate = true;
+    scene.fog.color.setHex(mood.fog);
+    sunDisc.material.color.set(mood.sun);
+    sunGroup.position.set(SUN_DISC_POS[index][0], SUN_DISC_POS[index][1], -75);
+  }
+  setSkyStage(0);
 
   // --- Ground: three slabs recycled under the turkey. ---
   const slabs = [];
@@ -132,10 +199,13 @@ export function createWorld(scene, random) {
       const roll = rng.next();
       let prop;
       if (kitchen) {
-        if (roll < 0.12) prop = makeHerbBundle();
-        else if (roll < 0.45) prop = makePot();
-        else if (roll < 0.75) prop = makeTable();
-        else prop = makeCrate();
+        if (roll < 0.10) prop = makeHerbBundle();
+        else if (roll < 0.24) prop = makeHangingPan();
+        else if (roll < 0.44) prop = makePot();
+        else if (roll < 0.62) prop = makeTable();
+        else if (roll < 0.76) prop = makeCrate();
+        else if (roll < 0.88) prop = makeRug();
+        else prop = makeHangingPan();
       } else if (roll < 0.34) prop = makeTree(true);
       else if (roll < 0.52) prop = makeBush();
       else if (roll < 0.66) prop = makeCornRow();
@@ -191,10 +261,13 @@ export function createWorld(scene, random) {
 
   function spawnCornRow() {
     const lane = Math.floor(rng.next() * 3);
-    const golden = rng.chance(0.12);
+    // A golden streak: the whole row is golden corn — a combo feast.
+    const streak = rng.chance(0.1);
+    if (streak) state.goldenStreak = true;
+    const golden = streak || rng.chance(0.12);
     const n = 3 + Math.floor(rng.next() * 3);
     for (let i = 0; i < n; i += 1) {
-      const cob = makeCorn(golden && i === 0);
+      const cob = makeCorn(streak || (golden && i === 0));
       cob.position.set(LANES[lane], 0, SPAWN_Z - i * 2.2);
       cob.userData.lane = lane;
       cob.userData.z = SPAWN_Z - i * 2.2;
@@ -244,6 +317,10 @@ export function createWorld(scene, random) {
     setGround(kind) {
       setSlabKind(kind);
     },
+    /** Repaint the sky for a stage (used by the game on stage changes). */
+    setSky(index) {
+      setSkyStage(index);
+    },
     /** Remove scenery props matching `test` (used to keep a staged shot clean). */
     pruneScenery(test) {
       for (const prop of [...scenery]) {
@@ -262,18 +339,50 @@ export function createWorld(scene, random) {
       state.spawnedRows = 0;
       state.nextSpawnAt = 25;
       state.nextCornAt = 12;
+      state.combo = 0;
+      state.comboTimer = 0;
+      state.comboBonus = 0;
+      state.goldenStreak = false;
       setSlabKind('farm');
+      setSkyStage(0);
     },
 
     /** Advance the world one fixed step. Returns events for the game loop. */
     step(dt, turkey) {
-      const events = { hitKind: null, corn: false, goldCorn: false, stageChanged: -1, escaped: false };
+      const events = { hitKind: null, corn: false, goldCorn: false, stageChanged: -1, escaped: false, slow: false, combo: 0, goldenStreak: false };
       const stage = STAGES[state.stageIndex];
       const targetSpeed = Math.min(stage.speed + state.distance * 0.004, 20);
       state.speed += (targetSpeed - state.speed) * dt * 0.5;
       const move = state.speed * dt;
       state.distance += move;
-      state.score = Math.floor(state.distance) + state.corn * 50 + state.goldCorn * 150 + state.stageIndex * 200;
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.combo = 0;
+      }
+      state.score = Math.floor(state.distance) + state.corn * 50 + state.goldCorn * 150 + state.stageIndex * 200 + state.comboBonus;
+      if (state.goldenStreak) {
+        state.goldenStreak = false;
+        events.goldenStreak = true;
+      }
+
+      // Sky life: clouds drift, birds flap across. Cheap ambient motion so
+      // the top of the frame is never a dead flat band.
+      for (const c of clouds) {
+        c.position.x += dt * 0.35;
+        if (c.position.x > 45) c.position.x = -45;
+      }
+      const now = performance.now() / 1000;
+      for (const b of birds) {
+        b.position.x += b.userData.speed * dt;
+        const flap = Math.sin(now * 9 + b.userData.phase) * 0.45;
+        b.userData.wingL.rotation.z = 0.5 + flap;
+        b.userData.wingR.rotation.z = -0.5 - flap;
+        if (b.position.x > 38) {
+          b.position.x = -38;
+          b.position.y = 12 + rng.next() * 6;
+          b.position.z = -45 + rng.next() * 25;
+        }
+      }
 
       const newStage = stageFor(state.distance);
       if (newStage !== state.stageIndex) {
@@ -331,6 +440,11 @@ export function createWorld(scene, random) {
           obstacle.userData.passed = true;
           events.hitKind = kind;
         }
+        // Mud is a soft hazard: no life lost, but the turkey bogs down.
+        if (kind === 'mud' && sameLane && dz < TURKEY_HALF + OBSTACLE_HALF && turkey.y < 0.5 && !obstacle.userData.passed) {
+          obstacle.userData.passed = true;
+          events.slow = true;
+        }
       }
 
       // Move + collect corn.
@@ -345,6 +459,13 @@ export function createWorld(scene, random) {
         const dz = Math.abs(cob.position.z - turkey.z);
         if (cob.userData.lane === turkey.lane && dz < 0.9 && turkey.y < 1.4) {
           const golden = cob.userData.kind === 'goldcorn';
+          // Combo: pickups inside the window chain up, each one past the
+          // first adds bonus points. The HUD shows the chain.
+          if (state.comboTimer > 0) state.combo += 1;
+          else state.combo = 1;
+          state.comboTimer = COMBO_WINDOW;
+          state.comboBonus += (state.combo - 1) * COMBO_BONUS_PER;
+          events.combo = state.combo;
           if (golden) { state.goldCorn += 1; events.goldCorn = true; }
           else { state.corn += 1; events.corn = true; }
           removeFromScene(corns, cob);

@@ -85,6 +85,15 @@ export function createAudio() {
       noise({ seconds: 0.18, volume: 0.25, lowpass: 2500 });
       blip({ type: 'sine', from: 300, to: 620, seconds: 0.16, volume: 0.2 });
     },
+    /** Landing thud: short low noise, pairs with the squash. */
+    land() {
+      noise({ seconds: 0.09, volume: 0.3, lowpass: 400 });
+    },
+    /** Mud squelch: wet low blip down. */
+    squelch() {
+      blip({ type: 'sine', from: 220, to: 70, seconds: 0.22, volume: 0.35 });
+      noise({ seconds: 0.15, volume: 0.2, lowpass: 600 });
+    },
     corn() {
       blip({ type: 'sine', from: 880, to: 880, seconds: 0.08, volume: 0.35 });
       blip({ type: 'sine', from: 1318, to: 1318, seconds: 0.14, volume: 0.35, delay: 0.07 });
