@@ -297,6 +297,109 @@ export function makeBarn() {
   return g;
 }
 
+/** A low leafy bush: green + autumn-orange puffs. Frames the track edges. */
+export function makeBush() {
+  const g = new THREE.Group();
+  const colors = [PALETTE.treeGreen, PALETTE.leafOrange, PALETTE.cornLeaf, PALETTE.leafGold];
+  colors.forEach((color, i) => {
+    const puff = mesh(new THREE.SphereGeometry(0.55 - i * 0.07, 8, 6), color,
+      (i - 1.5) * 0.42, 0.45 + (i % 2) * 0.28, (i % 2 ? 0.15 : -0.12));
+    g.add(puff);
+  });
+  g.userData.kind = 'bush';
+  return g;
+}
+
+/** A cornfield row: tall stalks with yellow cobs — a field edge, not a wall. */
+export function makeCornRow() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 5; i += 1) {
+    const x = (i - 2) * 0.9;
+    const stalk = mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.3, 5), PALETTE.cornLeaf, x, 1.15, (i % 2) * 0.3);
+    g.add(stalk);
+    const cob = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 8), PALETTE.corn, x + 0.12, 1.5, (i % 2) * 0.3 + 0.1);
+    cob.rotation.z = Math.PI / 3;
+    g.add(cob);
+    const leaf = mesh(new THREE.ConeGeometry(0.16, 0.7, 4), PALETTE.treeGreen, x - 0.15, 1.7, (i % 2) * 0.3);
+    leaf.rotation.z = 0.6;
+    g.add(leaf);
+  }
+  g.userData.kind = 'cornrow';
+  return g;
+}
+
+/** A kitchen window: wooden frame, amber sky and tree silhouettes outside.
+    It faces +Z (toward the turkey and the camera). */
+export function makeKitchenWindow() {
+  const g = new THREE.Group();
+  const frame = PALETTE.fence;
+  // Frame: top/bottom/left/right bars around a 3.4 x 2.6 opening.
+  g.add(mesh(new THREE.BoxGeometry(4.2, 0.35, 0.18), frame, 0, 2.95, 0));
+  g.add(mesh(new THREE.BoxGeometry(4.2, 0.35, 0.18), frame, 0, 0.15, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.35, 3.1, 0.18), frame, -1.95, 1.55, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.35, 3.1, 0.18), frame, 1.95, 1.55, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.14, 2.6, 0.1), frame, 0, 1.55, 0));
+  g.add(mesh(new THREE.BoxGeometry(3.4, 0.14, 0.1), frame, 0, 1.55, 0));
+  // Sky seen through the glass (unlit so it stays bright).
+  const sky = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 2.7),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0 }),
+  );
+  sky.position.set(0, 1.55, -0.12);
+  g.add(sky);
+  // Tree silhouettes outside: dark green cones + trunks on the sky plane.
+  const silColors = [0x3d6b35, 0x588157, 0x2d6a4f];
+  [[-1.1, 0.9], [0.2, 1.15], [1.25, 0.8]].forEach(([x, h], i) => {
+    const trunk = mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 5), 0x4a3220, x, 0.45, -0.06);
+    trunk.castShadow = false;
+    g.add(trunk);
+    const crown = mesh(new THREE.ConeGeometry(0.55, h + 0.7, 6), silColors[i], x, 0.7 + (h + 0.7) / 2, -0.06);
+    crown.castShadow = false;
+    g.add(crown);
+  });
+  // A warm sun disc in the sky.
+  const sun = new THREE.Mesh(
+    new THREE.CircleGeometry(0.28, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff2d0 }),
+  );
+  sun.position.set(1.1, 2.3, -0.1);
+  g.add(sun);
+  g.userData.kind = 'window';
+  return g;
+}
+
+/** A hanging herb bundle: dried green herbs tied under the kitchen ceiling. */
+export function makeHerbBundle() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4), 0x8a5a2b, 0, 2.9, 0));
+  for (let i = -1; i <= 1; i += 1) {
+    const herb = mesh(new THREE.ConeGeometry(0.16, 0.75, 5), PALETTE.cornLeaf, i * 0.16, 2.35, 0);
+    herb.rotation.x = Math.PI;
+    g.add(herb);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 6), 0xc9a227, 0, 2.55, 0));
+  g.userData.kind = 'herb';
+  return g;
+}
+
+/** The forest gate: two big autumn trees flanking a wooden arch over the
+    track — the escape's finish line. The beam sits high, never blocking play. */
+export function makeForestGate() {
+  const g = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const tree = makeTree(true);
+    tree.scale.setScalar(1.7);
+    tree.position.set(side * 6.5, 0, 0);
+    g.add(tree);
+    const post = mesh(new THREE.BoxGeometry(0.35, 3.6, 0.35), PALETTE.fence, side * 3.4, 1.8, 0);
+    g.add(post);
+  }
+  g.add(mesh(new THREE.BoxGeometry(7.6, 0.3, 0.3), PALETTE.fence, 0, 3.6, 0));
+  g.add(mesh(new THREE.BoxGeometry(7.6, 0.18, 0.18), PALETTE.fence, 0, 3.25, 0));
+  g.userData.kind = 'gate';
+  return g;
+}
+
 /** A long ground slab; world.js recycles three of them under the turkey. */
 export function makeGroundSlab(kind) {
   const color = kind === 'kitchen' ? PALETTE.groundTile : kind === 'barn' ? PALETTE.groundDirt : PALETTE.groundGrass;

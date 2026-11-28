@@ -9,6 +9,7 @@ import {
 import {
   makeFence, makeHayBale, makePumpkin, makeCrate, makeBarrel, makePitchforkTrap,
   makeOven, makeKnife, makePot, makeTable, makeCorn, makeTree, makeBarn, makeGroundSlab,
+  makeBush, makeCornRow, makeHerbBundle,
 } from './art.js';
 
 const SPAWN_Z = -70;
@@ -119,31 +120,40 @@ export function createWorld(scene, random) {
   scene.add(leafMesh);
   leaves.push(leafMesh);
 
-  // --- Scenery: trees, pumpkins and a barn, recycled ahead of the camera.
-  // The scenery follows the stage: farmyard and barn get trees, pumpkins
-  // and the red barn; the kitchen gets pots, tables and crates instead —
-  // a barn has no business indoors.
+  // --- Scenery: trees, bushes, corn rows, pumpkins and a barn, recycled
+  // ahead of the camera. Two props per slot, one on each side of the track,
+  // so the track edges are always leafy — no bare brown stretch. The
+  // scenery follows the stage: farmyard and barn get trees, bushes, corn
+  // rows and pumpkins; the kitchen gets pots, tables, crates and herbs
+  // instead — a barn has no business indoors.
   function spawnScenery(z) {
     const kitchen = state.stageIndex === 2;
-    const roll = rng.next();
-    let prop;
-    if (kitchen) {
-      if (roll < 0.4) prop = makePot();
-      else if (roll < 0.75) prop = makeTable();
-      else prop = makeCrate();
-    } else if (roll < 0.42) prop = makeTree(true);
-    else if (roll < 0.62) prop = makePumpkin();
-    else if (roll < 0.72 && z < -40) prop = makeBarn();
-    else prop = makeTree(rng.chance(0.7));
-    const side = rng.chance(0.5) ? -1 : 1;
-    const x = side * (5.5 + rng.next() * 6);
-    prop.position.set(x, 0, z);
-    if (prop.userData.kind === 'barn') prop.position.x = side * 11;
-    prop.rotation.y = rng.next() * Math.PI * 2;
-    scene.add(prop);
-    scenery.push(prop);
+    for (const side of [-1, 1]) {
+      const roll = rng.next();
+      let prop;
+      if (kitchen) {
+        if (roll < 0.12) prop = makeHerbBundle();
+        else if (roll < 0.45) prop = makePot();
+        else if (roll < 0.75) prop = makeTable();
+        else prop = makeCrate();
+      } else if (roll < 0.34) prop = makeTree(true);
+      else if (roll < 0.52) prop = makeBush();
+      else if (roll < 0.66) prop = makeCornRow();
+      else if (roll < 0.8) prop = makePumpkin();
+      else if (roll < 0.88 && z < -40) prop = makeBarn();
+      else prop = makeTree(rng.chance(0.7));
+      // Bushes hug the track edge; everything else stands further out so
+      // no prop ever blocks a lane or the turkey's view of it.
+      const near = prop.userData.kind === 'bush';
+      const x = side * (near ? 4.6 + rng.next() * 1.2 : 5.5 + rng.next() * 6);
+      prop.position.set(x, 0, z + (side < 0 ? 0 : -2 - rng.next() * 3));
+      if (prop.userData.kind === 'barn') prop.position.x = side * 11;
+      prop.rotation.y = rng.next() * Math.PI * 2;
+      scene.add(prop);
+      scenery.push(prop);
+    }
   }
-  for (let z = -10; z > -75; z -= 9) spawnScenery(z);
+  for (let z = -10; z > -75; z -= 6) spawnScenery(z);
 
   function stageFor(distance) {
     for (let i = STAGES.length - 1; i >= 0; i -= 1) {
@@ -225,6 +235,15 @@ export function createWorld(scene, random) {
       scene.add(group);
       obstacles.push(group);
     },
+    /** Plant a scenery prop (used by screenshot staging for backdrops). */
+    addScenery(group) {
+      scene.add(group);
+      scenery.push(group);
+    },
+    /** Swap the ground slabs to a stage floor (used by end-screen shots). */
+    setGround(kind) {
+      setSlabKind(kind);
+    },
     /** Remove scenery props matching `test` (used to keep a staged shot clean). */
     pruneScenery(test) {
       for (const prop of [...scenery]) {
@@ -262,6 +281,16 @@ export function createWorld(scene, random) {
         events.stageChanged = newStage;
         // Swap the ground slabs to the new stage's floor.
         setSlabKind(newStage === 2 ? 'kitchen' : newStage === 1 ? 'barn' : 'farm');
+        if (newStage === 2) {
+          // Farm props have no business indoors: clear trees, bushes, corn
+          // rows, pumpkins and barns so the kitchen reads as a kitchen
+          // instead of a cornfield drifting through the walls.
+          for (const prop of [...scenery]) {
+            if (['tree', 'bush', 'cornrow', 'pumpkin', 'barn'].includes(prop.userData.kind)) {
+              removeFromScene(scenery, prop);
+            }
+          }
+        }
       }
 
       // Spawn rows as the turkey covers ground.

@@ -24,6 +24,9 @@ function playForward(game, until, maxSteps) {
 export function stageShot(name, game) {
   if (name === 'title') {
     game.toTitle();
+    // A full autumn farm behind the title: trees, bushes, corn rows and
+    // fences, so the backdrop is leafy green/orange, never flat brown.
+    plantTitleBackdrop(game.world);
     // The farmer lurks just behind the turkey, close enough to see whole.
     game.farmer.gap = 5.5;
     game.farmer.update(0, game.turkey, 0, false);
@@ -35,6 +38,9 @@ export function stageShot(name, game) {
     // Farmyard chase, farmer breathing down the turkey's neck.
     game.startRun(game.seed);
     playForward(game, () => game.world.state.distance >= 130, CHASE_SECONDS / STEP + 600);
+    // A barn wall right beside the camera would fill a third of the frame
+    // with flat red — keep distant barns, drop the looming ones.
+    game.world.pruneScenery((prop) => prop.userData.kind === 'barn' && prop.position.z > -25);
     game.farmer.gap = 4.2;
     game.farmer.update(0, game.turkey, game.world.state.stageIndex, false);
     game.hud.hideScreens();
@@ -55,10 +61,10 @@ export function stageShot(name, game) {
     playForward(game, () => game.world.state.distance >= KITCHEN_DISTANCE, 9000);
     if (game.screen !== SCREEN_END) {
       const world = game.world;
-      // A barn or tree that spawned just before the kitchen would still be
-      // drifting through the frame — clear them so the kitchen reads as a
-      // kitchen (oven, knife, pots, tables).
-      world.pruneScenery((prop) => prop.userData.kind === 'barn' || prop.userData.kind === 'tree');
+      // Farm props that spawned before the kitchen would still be drifting
+      // through the frame — clear them so the kitchen reads as a kitchen
+      // (oven, knife, pots, tables, windows), not a cornfield.
+      world.pruneScenery((prop) => ['barn', 'tree', 'bush', 'cornrow', 'pumpkin'].includes(prop.userData.kind));
       // Make sure the frame shows the kitchen's stars: an oven and a knife
       // just ahead, in lanes the turkey is not standing in.
       const turkeyLane = game.turkey.lane;
@@ -75,6 +81,22 @@ export function stageShot(name, game) {
       // Place the set pieces by reusing the same art factories the world uses.
       world.addObstacle(placeObstacle('oven', ovenLane, -18));
       world.addObstacle(placeObstacle('knife', knifeLane, -19));
+      // Kitchen dressing (off the lanes, never blocking play): a window
+      // with trees outside, hanging herbs and a potted plant.
+      const win = makeKitchenWindow();
+      win.position.set(-8.5, 0, -24);
+      world.addScenery(win);
+      const win2 = makeKitchenWindow();
+      win2.position.set(8.5, 0, -34);
+      world.addScenery(win2);
+      for (const [x, z] of [[-5.5, -14], [5.5, -22], [-5.5, -30]]) {
+        const herb = makeHerbBundle();
+        herb.position.set(x, 0, z);
+        world.addScenery(herb);
+      }
+      const plantPot = makeBush();
+      plantPot.position.set(7, 0, -18);
+      world.addScenery(plantPot);
       game.farmer.gap = 3.6;
       game.farmer.update(0, game.turkey, game.world.state.stageIndex, false);
       game.hud.hideScreens();
@@ -99,6 +121,11 @@ export function stageShot(name, game) {
       game.world.state.distance = ESCAPE_DISTANCE;
       game.forceEscaped();
     }
+    // Barn walls from the run would fill the frame edges with flat red —
+    // drop them so the forest gate, trees and grass lead the backdrop.
+    game.world.pruneScenery((prop) => prop.userData.kind === 'barn');
+    // Forest-edge backdrop behind the end screen (green grass + gate + trees).
+    plantEndBackdrop(game.world);
     game.render();
     game.render();
     return SCREEN_END;
@@ -107,6 +134,8 @@ export function stageShot(name, game) {
     game.startRun(game.seed);
     playForward(game, () => game.world.state.distance >= 150, 1500);
     if (game.screen !== SCREEN_END) game.forceCaught();
+    game.world.pruneScenery((prop) => prop.userData.kind === 'barn');
+    plantEndBackdrop(game.world);
     game.render();
     game.render();
     return SCREEN_END;
@@ -117,8 +146,76 @@ export function stageShot(name, game) {
 
 // The world's obstacle builders live inside world.js; for the kitchen shot
 // we rebuild the two set pieces from the same art factories the world uses.
-import { makeOven, makeKnife } from './art.js';
+import {
+  makeOven, makeKnife, makeTree, makeBush, makeCornRow, makePumpkin,
+  makeKitchenWindow, makeHerbBundle, makeForestGate, makeFence,
+} from './art.js';
 import { LANES } from './config.js';
+
+/** Plant a prop from the art factories as scenery at (x, z). */
+function plant(world, factory, x, z, rotY = 0, scale = 1) {
+  const prop = factory();
+  prop.position.set(x, 0, z);
+  prop.rotation.y = rotY;
+  if (scale !== 1) prop.scale.setScalar(scale);
+  world.addScenery(prop);
+  return prop;
+}
+
+/** A leafy farm backdrop for the title screen: trees, bushes, corn rows
+    and fences framing the path on both sides, bright behind the overlay. */
+function plantTitleBackdrop(world) {
+  // Fences lining the path edges.
+  for (const z of [-8, -14, -20, -26, -32]) {
+    plant(world, makeFence, -4.4, z, Math.PI / 2);
+    plant(world, makeFence, 4.4, z, Math.PI / 2);
+  }
+  // Trees in two depths on both sides.
+  for (const z of [-12, -22, -34, -46]) {
+    plant(world, () => makeTree(true), -7.5, z, 0.6, 1.25);
+    plant(world, () => makeTree(false), 8, z - 5, 2.2, 1.15);
+  }
+  for (const z of [-18, -30, -42]) {
+    plant(world, () => makeTree(true), 10.5, z, 1.4, 1.4);
+    plant(world, () => makeTree(false), -10, z - 6, 0.3, 1.3);
+  }
+  // Bushes hugging the track and corn rows behind them.
+  for (const z of [-10, -16, -24, -30, -38]) {
+    plant(world, makeBush, -5.2, z, 1.1);
+    plant(world, makeBush, 5.4, z - 3, 2.4);
+  }
+  for (const z of [-14, -26, -38]) {
+    plant(world, makeCornRow, -9, z, 0.4);
+    plant(world, makeCornRow, 9.5, z - 6, 2.6);
+  }
+  plant(world, makePumpkin, -5.6, -20, 0.8);
+  plant(world, makePumpkin, 5.8, -28, 1.9);
+}
+
+/** A forest-edge backdrop for the end screens: grass, the forest gate,
+    trees, bushes and pumpkins around the edges — no brown void. */
+function plantEndBackdrop(world) {
+  // Green grass instead of the kitchen tile / barn dirt under the end screen.
+  world.setGround('farm');
+  const gate = makeForestGate();
+  gate.position.set(0, 0, -32);
+  world.addScenery(gate);
+  for (const z of [-10, -18, -26, -38, -48]) {
+    plant(world, () => makeTree(true), -8, z, 0.8, 1.35);
+    plant(world, () => makeTree(false), 8.5, z - 4, 2.0, 1.25);
+  }
+  for (const z of [-14, -24, -34, -44]) {
+    plant(world, () => makeTree(true), 11.5, z, 1.2, 1.5);
+    plant(world, () => makeTree(false), -11, z - 5, 0.5, 1.45);
+  }
+  for (const z of [-8, -14, -22, -30, -40]) {
+    plant(world, makeBush, -5.4, z, 0.7);
+    plant(world, makeBush, 5.6, z - 4, 2.1);
+  }
+  plant(world, makePumpkin, -5.8, -16, 1.2);
+  plant(world, makePumpkin, 5.9, -24, 0.4);
+  plant(world, makePumpkin, -6.2, -36, 2.0);
+}
 
 function placeObstacle(kind, lane, z) {
   const group = kind === 'oven' ? makeOven() : makeKnife();
